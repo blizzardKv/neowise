@@ -1,0 +1,18 @@
+services:
+  app:
+    build:
+      context: .
+      target: app
+    init: true
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    ports:
+      - "127.0.0.1:${PORT:-3000}:3000"
+
+  test:
+    profiles: [test]
+    build:
+      context: .
+      target: test
+    init: true
