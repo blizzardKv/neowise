@@ -18,18 +18,54 @@
     <textarea id="message" rows="4"></textarea>
     <button type="submit">Разобрать заявку</button>
   </form>
-  <pre id="result" aria-live="polite"></pre>
+  <section id="result" aria-live="polite">
+    <p id="notice"></p>
+    <div id="answer" hidden>
+      <p>Тема: <strong id="topic"></strong></p>
+      <p>Черновик ответа. Проверьте его перед отправкой:</p>
+      <pre id="draft"></pre>
+    </div>
+  </section>
   <script type="module">
-    const form = document.querySelector("form");
-    const result = document.querySelector("#result");
-    form.addEventListener("submit", async (event) => {
-      event.preventDefault();
-      const reply = await fetch("/api/triage", {
+    const TOPIC_NAMES = { delivery: "Доставка", pricing: "Цены", other: "Другое" };
+    const MANUAL_REVIEW = "AI не подготовил черновик. Разберите заявку вручную.";
+
+    const find = (selector) => document.querySelector(selector);
+    const form = find("form");
+    const button = find("button");
+
+    function show({ notice = "", topic = "", draft = "" }) {
+      find("#notice").textContent = notice;
+      find("#topic").textContent = topic;
+      find("#draft").textContent = draft;
+      find("#answer").hidden = !draft;
+    }
+
+    async function triage(text) {
+      const response = await fetch("/api/triage", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ text: document.querySelector("#message").value }),
+        body: JSON.stringify({ text }),
+        signal: AbortSignal.timeout(5000),
       });
-      result.textContent = JSON.stringify(await reply.json(), null, 2);
+      const reply = await response.json();
+      if (reply.status === "ready") return { topic: TOPIC_NAMES[reply.topic], draft: reply.draft };
+      if (reply.status === "invalid_input") return { notice: "Введите текст заявки." };
+      return { notice: MANUAL_REVIEW };
+    }
+
+    form.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      button.disabled = true;
+      // Старый черновик убираем сразу, чтобы его не отправили по новой заявке.
+      show({ notice: "Разбираем заявку…" });
+      try {
+        show(await triage(find("#message").value));
+      } catch {
+        show({ notice: MANUAL_REVIEW });
+      } finally {
+        button.disabled = false;
+      }
     });
   </script>
 </body>
